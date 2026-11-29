@@ -60,4 +60,4 @@ The owner is not a programmer. Write to them in plain words, give commands in co
 
 ## Where to read more
 
-`CLAUDE.md` (rules, map, commands) · `docs/SESSION-STATE.md` · `docs/PLAN-CHATBOT-COMPARISON.md` (decisions) · `docs/ANSWERS-OVER-TIME.md` (settings) · `docs/MONTHLY-ROUND.md` · `docs/OPENROUTER-COLLECTOR.md` · `docs/SECURITY.md` · `docs/ROADMAP.md`.
+`docs/DEPLOYMENT.md` (the deployment tracker, started 29 Nov) · `CLAUDE.md` (rules, map, commands) · `docs/SESSION-STATE.md` · `docs/PLAN-CHATBOT-COMPARISON.md` (decisions) · `docs/ANSWERS-OVER-TIME.md` (settings) · `docs/MONTHLY-ROUND.md` · `docs/OPENROUTER-COLLECTOR.md` · `docs/SECURITY.md` · `docs/ROADMAP.md`.
