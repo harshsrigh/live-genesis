@@ -120,8 +120,9 @@ def _check_outdir(out: Path, sibling: str | None) -> None:
 
 def _render_archive_only(out: Path, sibling: str | None, archive_payload: bytes) -> None:
     """The site: the chat-app track's pages, the static files they use, the data behind them
-    (archive.json holds the `chatbots` block and a schema marker) and a root page that leads to
-    them. Nothing of the model track."""
+    (archive.json holds the `chatbots` block and a schema marker), a root page that leads to
+    them, a "page not found" page and, when the public address is known, a sitemap. Nothing of the
+    model track."""
     try:
         data = _loads(archive_payload)
         if not isinstance(data, dict):
@@ -130,6 +131,10 @@ def _render_archive_only(out: Path, sibling: str | None, archive_payload: bytes)
         chat = archive_chatbots.site_payload(data)
         archive_html = archive_pages.render_site(chat, standalone=True, sibling=sibling)
         home = archive_pages.render_home()
+        not_found = archive_pages.render_not_found()
+        # "" unless the public address is known. That address is the root's: a snapshot built into a folder
+        # under another one (sibling "../") has no sitemap, its pages are not at those addresses.
+        sitemap = "" if sibling == "../" else archive_pages.render_sitemap(archive_html)
     except ValueError as err:
         raise RuntimeError(str(err)) from None
     if chat is not data:   # the database's whole payload: write its chat-app part; a reviewed export is copied byte for byte
@@ -144,6 +149,9 @@ def _render_archive_only(out: Path, sibling: str | None, archive_payload: bytes)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(STATIC / name, target)
     (out / "index.html").write_text(home, encoding="utf-8")
+    (out / archive_pages.NOT_FOUND_PAGE).write_text(not_found, encoding="utf-8")
+    if sitemap:
+        (out / archive_pages.SITEMAP_FILE).write_text(sitemap, encoding="utf-8")
     (out / ARCHIVE_FILE).write_bytes(archive_payload)   # the data behind archive/, byte for byte
     for name, text in archive_html.items():
         target = out / "archive" / name

@@ -74,6 +74,7 @@ import json
 import math
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import quote
 
@@ -1218,6 +1219,38 @@ def render_home(versions: dict[str, str] | None = None) -> str:
             '</div>\n</main>\n<div class="wrap wrap-foot">\n'
             '<footer class="foot"><span>This is a saved copy of the site. Nothing here can be changed.</span></footer>\n'
             '</div>\n</body>\n</html>\n')
+
+
+NOT_FOUND_PAGE = "404.html"     # at the site's root: GitHub Pages serves it for every missing address, at any depth
+SITEMAP_FILE = "sitemap.xml"
+NOT_FOUND = "That page isn't here."
+
+
+def render_not_found(versions: dict[str, str] | None = None) -> str:
+    """`404.html` at the root of a standalone archive. The host serves it under whatever address was asked for,
+    so a relative link would break: with the public address (site_url) the stylesheet and the one link are
+    absolute, on this site; without it the page has no stylesheet and its one link is right at the root only."""
+    base = esc(site_url())
+    head = _head("Page not found · Answers Over Time", base, versions or asset_versions(), NOT_FOUND,
+                 '  <meta name="robots" content="noindex" />\n')
+    if not base:
+        head = "".join(line for line in head.splitlines(keepends=True) if not line.startswith("  <link "))
+    return (head + '<main id="main" class="wrap">\n<div class="list-head">\n'
+            f'  <h1 class="display">{esc(NOT_FOUND)}</h1>\n'
+            f'  <p class="lede"><a href="{base}archive/{FIRST_PAGE}">See all the questions</a></p>\n'
+            '</div>\n</main>\n</body>\n</html>\n')
+
+
+def render_sitemap(pages: Iterable[str]) -> str:
+    """`sitemap.xml` for the public site: the address of every reading page among `pages` (the names render_site
+    returned, so only pages that are written), not the share cards or data files. "" without the public address
+    (site_url): a sitemap holds absolute addresses. No date: the build time says nothing about an answer."""
+    base = site_url()
+    if not base:
+        return ""
+    names = [name for name in pages if name.endswith(".html") and not name.startswith("card/")]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            + "".join(f"  <url><loc>{esc(base)}archive/{esc(name)}</loc></url>\n" for name in names) + "</urlset>\n")
 
 
 def _method_models(view: _View) -> str:

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from xml.etree import ElementTree
 
 import pytest
 
@@ -68,7 +69,7 @@ def run_main(monkeypatch, *argv):
 # Owner decision ("Remove anything from previous models"): the public site is the chat-app comparison only.
 # Exactly what a standalone build of the scripted demo writes outside static/: listed by name, not derived.
 CHAT_DEMO_IDS = ['C001', 'C002', 'C003', 'C004', 'C005', 'C006', 'C007', 'C008']     # the last two are scripted trending questions
-CHAT_DEMO_SITE = ({'index.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html', 'archive/trending-now.html',
+CHAT_DEMO_SITE = ({'index.html', '404.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html', 'archive/trending-now.html',
                    'archive/data/answers.jsonl', 'archive/data/README.txt'}
                   | {f'archive/c/{name}.html' for name in CHAT_DEMO_IDS} | {f'archive/data/{name}.json' for name in CHAT_DEMO_IDS}
                   | {f'archive/card/{name}{suffix}.html' for name in CHAT_DEMO_IDS
@@ -169,7 +170,7 @@ def test_archive_only_writes_the_chat_app_track_and_nothing_of_the_models_or_the
     # The pages are what render_site makes for a standalone archive, from the whole payload or from the reduced one.
     alone = archive_pages.render_site(payload, standalone=True)
     assert alone == archive_pages.render_site(archive_chatbots.site_payload(payload), standalone=True)
-    assert {'archive/' + name for name in alone} == written - ARCHIVE_STATIC - {'index.html', '.nojekyll', 'archive.json'}
+    assert {'archive/' + name for name in alone} == written - ARCHIVE_STATIC - {'index.html', '404.html', '.nojekyll', 'archive.json'}
     for name, text in alone.items():
         assert text == (out / 'archive' / name).read_text(encoding='utf-8'), name
     # The local web app uses the default rendering, which keeps every model page.
@@ -253,7 +254,7 @@ def test_archive_only_pair_links_each_other_as_the_workflow_builds_it(isolated_d
 def test_archive_only_with_no_chat_app_run_says_so_and_never_lists_the_models(isolated_db, tmp_path, monkeypatch):
     out = tmp_path / 'site'                                                        # Answers Over Time is empty
     snapshot.build(out, archive_only=True)
-    assert files_of(out) == ARCHIVE_STATIC | {'index.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html',
+    assert files_of(out) == ARCHIVE_STATIC | {'index.html', '404.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html',
                                               'archive/data/answers.jsonl', 'archive/data/README.txt'}
     data = assert_no_model_track(out)
     assert data['chatbots'] == {'groups': [], 'apps': [], 'human': None, 'questions': [], 'runs': [], 'answers': [], 'human_answers': []}
@@ -264,6 +265,48 @@ def test_archive_only_with_no_chat_app_run_says_so_and_never_lists_the_models(is
     assert (out / 'archive' / 'data' / 'answers.jsonl').read_text(encoding='utf-8') == ''
     # The same empty payload in the local web app still shows the model lists: only the standalone archive leaves them out.
     assert 'Simple questions, asked again every month.' in archive_pages.render_index(archive.public_payload(readonly=True))
+
+
+def test_page_not_found_and_sitemap(isolated_db, tmp_path, monkeypatch):
+    """404.html is served by the host under any missing address, so its links are absolute when the public
+    address is known; the sitemap exists only then and lists reading pages that were written, nothing else."""
+    archive_demo_world(tmp_path, monkeypatch)
+    monkeypatch.delenv('LIVE_SITE_URL', raising=False)
+    plain = tmp_path / 'plain'
+    snapshot.build(plain, archive_only=True)
+    assert not (plain / 'sitemap.xml').exists() and not (plain / 'robots.txt').exists()
+    page = (plain / '404.html').read_text(encoding='utf-8')
+    assert addresses(page) == ['archive/index.html'] and '<link' not in page          # no stylesheet to miss at a deeper address
+    assert_every_address_resolves(plain)
+    monkeypatch.setenv('LIVE_SITE_URL', 'https://example.github.io/site')
+    out = tmp_path / 'site'
+    snapshot.build(out, archive_only=True)
+    base = 'https://example.github.io/site/'
+    page = (out / '404.html').read_text(encoding='utf-8')
+    urls = addresses(page)
+    assert len(urls) == 3 and base + 'archive/index.html' in urls and any(url.startswith(base + 'static/archive.css?v=') for url in urls)
+    for url in urls:                                                                   # absolute, on this site, and written
+        assert url.startswith(base) and (out / url[len(base):].split('?')[0]).is_file(), url
+    for text in (page, (plain / '404.html').read_text(encoding='utf-8')):
+        assert text.count('<h1 class="display">That page isn&#x27;t here.</h1>') == 1 and text.count('>See all the questions</a>') == 1
+        assert text.count('<meta name="robots" content="noindex" />') == 1 and text.count('<a ') == 1
+        assert text.count(f'<meta http-equiv="Content-Security-Policy" content="{archive_pages.esc(web.CONTENT_SECURITY_POLICY)}" />') == 1
+        assert '<script' not in text and 'style=' not in text and '<style' not in text and not re.search(r'(?i)\bround\b', text)
+    tree = ElementTree.fromstring((out / 'sitemap.xml').read_text(encoding='utf-8'))
+    listed = [loc.text for loc in tree.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+    assert len(listed) == len(tree) == len(set(listed))
+    assert listed == [base + name for name in ['archive/index.html', 'archive/chatbots.html', 'archive/trending-now.html']
+                      + [f'archive/c/{name}.html' for name in CHAT_DEMO_IDS]]
+    assert all((out / url[len(base):]).is_file() for url in listed) and 'lastmod' not in (out / 'sitemap.xml').read_text(encoding='utf-8')
+    assert files_of(out) == files_of(plain) | {'sitemap.xml'}
+    # A snapshot built into a folder under another one is not at the root's addresses: no sitemap there.
+    snapshot.build(out / 'demo', sibling='../', archive_only=True)
+    assert not (out / 'demo' / 'sitemap.xml').exists() and (out / 'demo' / '404.html').is_file()
+    # Only the names it is given: no card, no data file, every value escaped; nothing without a plain https address.
+    assert archive_pages.render_sitemap(['index.html', 'card/C001.html', 'data/C001.json', 'c/C001.html']).count('<loc>') == 2
+    assert '<loc>https://example.github.io/site/archive/a&amp;b.html</loc>' in archive_pages.render_sitemap(['a&b.html'])
+    monkeypatch.setenv('LIVE_SITE_URL', 'http://example.org/')
+    assert archive_pages.render_sitemap(['index.html']) == '' and addresses(archive_pages.render_not_found()) == ['archive/index.html']
 
 
 def test_archive_only_command_line(isolated_db, tmp_path, monkeypatch, capsys):
