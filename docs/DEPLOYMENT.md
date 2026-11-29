@@ -11,8 +11,8 @@ Status words: Open, In progress, Waiting, Blocked, Routine, Running, Done.
 |---|---|---|---|---|
 | D1 | Try "Save card" on a real phone and note what happens | Owner | Open | Oldest open item. Results go in docs/SHARE-CARD.md. |
 | D2 | Decide: one small script for a phone share menu and a copy button, yes or no | Owner | Open | Decide after D1. A yes ends "no script on any page". |
-| D3 | A "page not found" page | Cloud session | In progress | Started 29 Nov. A wrong address shows GitHub's own error page today. |
-| D4 | A sitemap so search engines find every question page | Cloud session | In progress | Started 29 Nov, with D3. |
+| D3 | A "page not found" page | Cloud session | Done | Live since 29 Nov 2026. |
+| D4 | A sitemap so search engines find every question page | Cloud session | Done | Live since 29 Nov 2026. |
 | D5 | Independent review on Windows (collector, backup, workflow, pages) | Codex | Waiting | Instructions given 26 Nov. No report yet. |
 | D6 | Make card pictures in a separate job that cannot publish | Cloud session | Waiting on D5 | Only if the review says it is worth it. |
 | D7 | Decide: "How it works" still speaks of apps and a Human column while only models are shown | Owner | Open | Change the words now, or leave them until the first hand-collected month. |

@@ -27,7 +27,7 @@ MODEL_KEYS = ('answers', 'answerers', 'questions', 'trending', 'runs', 'set_hash
               'locked', 'locked_at', 'demo_only', 'system_line', 'changed_rule')
 CHAT_COUNTS = {'runs': 1, 'answers': 12, 'apps': APPS, 'human_answers': 4, 'questions': 4}
 # Exactly what a site built from such an export holds, outside static/: the chat-app track and nothing else.
-CHAT_SITE = ({'index.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html',
+CHAT_SITE = ({'index.html', '404.html', '.nojekyll', 'archive.json', 'archive/index.html', 'archive/chatbots.html',
               'archive/data/answers.jsonl', 'archive/data/README.txt'}
              | {f'archive/c/{name}.html' for name in IDS} | {f'archive/data/{name}.json' for name in IDS}
              | {f'archive/card/{name}{suffix}.html' for name in IDS for suffix in ('', '-chatgpt', '-gemini', '-grok', '-human')})
