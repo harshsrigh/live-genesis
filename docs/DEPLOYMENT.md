@@ -39,7 +39,7 @@ Status words: Open, In progress, Waiting, Blocked, Routine, Running, Done.
 
 | ID | Task | Who | Status | Notes |
 |---|---|---|---|---|
-| D16 | December: ask all sixteen questions, back up, export, approve | Owner + PC session | Open | Only on the owner's word, each time. |
+| D16 | December: ask all twenty-one questions, back up, export, approve | Owner + PC session | Open | Only on the owner's word, each time. |
 | D17 | First month collected by hand from ChatGPT, Gemini and Grok | Owner | Open | The actual product. The ten main questions lock at the first import. |
 | D18 | Weekly trend ideas, Mondays | Scheduled task | Running | Ideas only; the owner picks. |
 
