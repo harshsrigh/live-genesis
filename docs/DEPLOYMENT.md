@@ -42,6 +42,7 @@ Status words: Open, In progress, Waiting, Blocked, Routine, Running, Done.
 | D16 | December: ask all twenty-one questions, back up, export, approve | Owner + PC session | Open | Only on the owner's word, each time. |
 | D17 | First month collected by hand from ChatGPT, Gemini and Grok | Owner | Open | The actual product. The ten main questions lock at the first import. |
 | D18 | Weekly trend ideas, Mondays | Scheduled task | Running | Ideas only; the owner picks. |
+| D22 | Switch on the monthly job on the PC so the models are asked without Claude | Owner + PC session | Open | Built 5 Dec 2026 (`docs/SCHEDULED-ASK.md`). Never run on the real PC yet. Publishing stays by hand: `scripts/publish-month.sh`. |
 
 ## 5. A cloud server (not started, on purpose)
 
