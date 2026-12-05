@@ -1,3 +1,7 @@
 # Reviewed export: its sha256 is recorded in published/MANIFEST.json, so git must never
 # convert line endings in these files (Windows checkouts included).
 published/* -text
+
+# Shell scripts run under bash in WSL and in the build: a Windows checkout must not
+# give them CRLF line endings, or bash refuses them (and tests/test_scheduled_ask.py fails).
+*.sh text eol=lf
