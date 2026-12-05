@@ -24,7 +24,8 @@ Rules and settings: `docs/ANSWERS-OVER-TIME.md`. The owner's decisions for the c
 - [ ] Owner reads the chat-app questions (the file's status is `draft`), collects the first round by hand, imports it, exports, reads and approves it. Until then the public site shows scripted samples.
 - [x] Stage 1 of moving to the cloud (23 Nov 2026, owner's request): an encrypted copy of the database after every collection, into any folder the owner names (meant for one a cloud-sync program uploads), and the proof that it opens: `cli backup-encrypted --to DIR`, `cli backup-check FILE.gpg [--compare-live]` (`live_genesis/encrypted_backup.py`, GnuPG as an external program, no network, no cloud credential, no restore command; owner's guide `docs/BACKUP.md`; `tests/test_encrypted_backup.py`). Not yet run on the owner's PC or into a real cloud folder.
 - [ ] First share card posted by hand. **Human voting on the site is not built** and needs the owner's instruction (plan in `docs/ANSWERS-OVER-TIME.md`).
-- [ ] Monthly collections. Nothing schedules them.
+- [x] The monthly ask of the models, started by the owner's own PC (5 Dec 2026, owner's decision: "make a schedule job in the system so I don't have to use claude"): `scripts/monthly-ask.sh` for the operating system's scheduler (one run at a time, once per month, `main` unchanged and up to date, a plain safety copy, `--dry-run`, then the ask with a ceiling and the switch for model calls on that one command only; it never exports, approves or pushes, and makes no encrypted backup) and `scripts/publish-month.sh`, run by the owner by hand in a terminal (export, the new answers printed as plain text, an exact typed sentence before `--approve`, `--check`, `git add published` only, push). The owner installs and switches on the job; no session does. Owner's guide `docs/SCHEDULED-ASK.md`; `tests/test_scheduled_ask.py`. Not run on the owner's PC, under Windows Task Scheduler or cron, or against a real model.
+- [ ] Monthly collections. Nothing schedules the chat apps' collection: the owner asks by hand. Only the models' ask can be started by the owner's scheduler (the line above).
 
 ## Model track (kept in the code; not published)
 - [x] Fixed core list and a growing trending list, hash-locked (`archive-lock`); runs with append-only answers and a `changed` flag; repeat samples (`LIVE_ARCHIVE_SAMPLES`); scripted demo (`demo-archive`); pages for local viewing (`live_genesis/archive.py`, `tests/test_archive*.py`).
@@ -38,7 +39,7 @@ Rules and settings: `docs/ANSWERS-OVER-TIME.md`. The owner's decisions for the c
 The name and a trademark search; how long to commit; a Llama model would need "Built with Llama" shown; the Ollama runner version is not recorded with an answer; the capture script is untested against the public site address; the Content-Security-Policy still allows same-origin script and style attributes although no page uses either (`web.CONTENT_SECURITY_POLICY`; tightening it changes every published page).
 
 ## Not built, on purpose
-No scheduler, no automatic posting, no scraping of chat apps, no payments or donation links, no accounts, no write route on any web surface.
+No scheduler in the code (the owner's own PC may start `scripts/monthly-ask.sh`, see above), no automatic publishing, no automatic posting, no scraping of chat apps, no payments or donation links, no accounts, no write route on any web surface.
 
 ## History
 **The agent society was removed on 14 November 2026** (owner: "remove observatory from this project. We won't doing anything with those 10 agents").

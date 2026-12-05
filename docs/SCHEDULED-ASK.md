@@ -1,0 +1,201 @@
+# The monthly ask of the models, started by your PC
+
+This guide is for you, the owner. Setting it up takes about fifteen minutes, once. After that your PC asks the models by itself once a month, and you only do the part that needs your eyes: reading and publishing.
+
+**Why.** Until now every monthly ask of the group "AI models" was started through a Claude session on your PC, on your word each time. On 5 December 2026 you decided to let the PC's own scheduler start it instead. It is your job on your PC: you install it, you switch it on, and you can switch it off at any time. No Claude or Codex session installs it, starts it or runs an ask of its own.
+
+There are two small programs:
+
+| Program | Who starts it | What it does |
+|---|---|---|
+| `scripts/monthly-ask.sh` | the scheduler, once a month | asks the models and stores their answers on this PC |
+| `scripts/publish-month.sh` | you, by hand, in the WSL window | shows you the new answers, waits for your sentence, then publishes |
+
+## What the scheduled job does
+
+In this order, and it stops at the first thing that goes wrong:
+
+1. Checks that it is not already running, and that the models have not already been asked this month.
+2. Checks that the project folder is on `main` with no changed files, and fetches the latest code (`git pull --ff-only`).
+3. Makes a plain safety copy of the database (the same command as step 1 of `docs/MONTHLY-ROUND.md`), into `~/answers-over-time-backups`, under the name `before-ask-` and the date.
+4. Prints the plan into its log (`archive-chatbot-ask --dry-run`; free, calls nothing).
+5. Asks: every question, once, to each model, with a ceiling of $0.01 (`--max-usd 0.01`; the ceiling is a local estimate from token counts, not a limit at any provider). The switch for model calls is given to this one command only. It is not written into `.env` or anywhere else.
+6. Writes a small file that says "asked this month" and a few plain lines at the end of the log.
+
+## What it does not do
+
+- **It publishes nothing.** It never exports, approves, commits or pushes. The answers sit in your database until you run `scripts/publish-month.sh` and type your sentence.
+- **It makes no locked (encrypted) backup.** That needs your passphrase, and a passphrase is never stored anywhere. You make that copy by hand afterwards (`docs/BACKUP.md`, step 4).
+- **It does not ask the chat apps.** ChatGPT, Gemini and Grok are still asked by you, by hand (`docs/MONTHLY-ROUND.md`).
+- It does not try again by itself after a failure, and it never runs twice in one month.
+- It does not start the model program, wake the PC, or send you a message. You look at the log.
+
+---
+
+## Once: set it up
+
+Do this in the WSL window, in the project folder, as in `docs/MONTHLY-ROUND.md`.
+
+### Step 1. Check that the program is there
+
+```bash
+cd ~/live-genesis
+git pull --ff-only
+ls -l scripts/monthly-ask.sh scripts/publish-month.sh
+```
+
+You should see both names, each line starting with `-rwx`.
+
+### Step 2. Choose the day and the time
+
+Pick a day of the month from 1 to 28 (every month has those) and a time when the PC is normally on and you are signed in. The examples below use day 3 at 09:00.
+
+### Step 3. Tell the scheduler
+
+There are two ways. **Way A is the recommended one**: on Windows, WSL only runs while something is using it, so a timer inside WSL (way B) sleeps whenever no WSL window is open.
+
+#### Way A: Windows Task Scheduler (recommended)
+
+First find the name of your WSL system. In **Windows PowerShell**:
+
+```
+wsl -l -v
+```
+
+You should see a short table. The name in the first column (for example `Ubuntu` or `Ubuntu-24.04`) is what goes in place of `DISTRONAME` below.
+
+Then, still in Windows PowerShell, one line (put your own name, day and time in):
+
+```
+schtasks /Create /TN "Answers Over Time monthly ask" /SC MONTHLY /D 3 /ST 09:00 /TR "wsl.exe -d DISTRONAME -- bash -lc '~/live-genesis/scripts/monthly-ask.sh'"
+```
+
+You should see a line that starts with `SUCCESS`. `/D 3` is the day of the month, `/ST 09:00` the time on a 24-hour clock.
+
+*Not tested; check on the PC:* this line was written from Windows' documentation of `schtasks` and was never run. In particular nobody has checked on a real PC (a) that the quotation marks arrive in WSL as written, (b) what the task does when the PC is off or asleep at that time (a task made this way is not expected to wake the PC, and whether it catches up later is a setting in the Task Scheduler window that this line does not set), and (c) whether it runs while you are signed out (a task made this way normally runs only while you are signed in). After step 4 below you will know whether (a) works. If your project folder is not `~/live-genesis`, change that part of the line.
+
+#### Way B: cron inside WSL (the alternative)
+
+```bash
+crontab -e
+```
+
+Add this one line at the end, save and close:
+
+```
+0 9 3 * * $HOME/live-genesis/scripts/monthly-ask.sh
+```
+
+The five fields are minute, hour, day of the month, month, weekday: this says 09:00 on the 3rd of every month. **The caveat:** it only fires if WSL is running at that minute and its `cron` service is on. Whether that service is on in your WSL was not checked (*not tested; check on the PC* with `service cron status`). If the time passes while WSL is closed, nothing happens until next month. Use only one of the two ways, not both.
+
+### Step 4. Try the scheduler once, before the first real month
+
+A run started by hand is a real ask (it calls the models), so do this only in a month in which the models have not been asked yet, and when everything in the next section is true. With way A, in Windows PowerShell:
+
+```
+schtasks /Run /TN "Answers Over Time monthly ask"
+```
+
+Then look at the log (below). If the models were already asked this month by the job, the log's last line says `Nothing to do: the models were already asked in` and the month; that also proves the scheduler reaches the program, and nothing was called.
+
+---
+
+## What must be true when it fires
+
+- **The PC is on**, not asleep, and (way A) you are signed in to Windows.
+- **The local model program is running** and has the four models. If it is not, the ask stores nothing or only part, the job reports a failure, and you ask for help before starting it again.
+- **Nothing else has the database open for writing**: no import, no other ask, no Claude session working on it at that moment.
+- **The project folder is on `main` with no changed files.** A sheet or a reply text file you have not added to git does not count; an edited project file does. An export that was started and not approved counts too, so finish or undo last month's publishing first.
+- **Your settings are as they were for the last ask** (the `.env` file in the project folder: the database, the models). The job does not read, print or change that file itself; the commands it starts read it as always.
+- **Nothing is waiting to be reconciled.** An unconfirmed charge blocks every ask until you reconcile it; the job then stops and says so in the log.
+
+## Seeing what happened
+
+Everything the job did is added to one file:
+
+```bash
+tail -n 40 ~/.local/state/answers-over-time/monthly-ask.log
+```
+
+Each run starts with a line like `=== 2026-12-03 09:00:01 CET monthly ask ===`. A good run ends with:
+
+```
+Done: the models were asked for 2026-12. The answers are stored on this PC and are NOT published.
+Safety copy from before the ask: /home/YOURNAME/answers-over-time-backups/before-ask-2026-12-03.db
+Next, by hand: scripts/publish-month.sh (you read every answer before anything goes public).
+Then make the locked copy for your cloud folder: docs/BACKUP.md, step 4.
+```
+
+A run that failed ends with one line that starts with `Stopped:` and says what stopped it; the lines above it are what the commands themselves printed. The log holds plans, counts and reasons. It does not hold your settings file, a key or an address, and the report of the ask does not hold the words of an answer.
+
+In the same folder: `asked-2026-12` (one small file per month that was asked; this is how the job knows), `last-ask.txt` (the report of the latest ask) and `monthly-ask.lock`. None of them is in the project folder, so none can end up on GitHub.
+
+## Running it once by hand
+
+In the WSL window:
+
+```bash
+~/live-genesis/scripts/monthly-ask.sh
+```
+
+It prints the same last lines as the log. This is a real ask, with the same rules: once a month, never twice. There is no option to force a second ask in the same month, on purpose.
+
+## After it ran
+
+1. **Publish, by hand.** In the WSL window:
+   ```bash
+   cd ~/live-genesis
+   scripts/publish-month.sh
+   ```
+   It follows Part 4 of `docs/MONTHLY-ROUND.md`: it fetches the latest code, exports, and prints every new answer as plain text. Read them all. To approve you type this sentence exactly and press Enter:
+   ```
+   I have read every answer
+   ```
+   Anything else (or just Enter) stops it with nothing approved, and it tells you how to put the `published` folder back (`git checkout -- published`). After your sentence it approves, checks, sends only the `published` folder to GitHub and prints the address of the live site. It refuses to run when nobody is at the keyboard, so it cannot be scheduled: approving stays yours, in person, every month.
+2. **Look at the live pages** a few minutes later (step 17 of `docs/MONTHLY-ROUND.md`).
+3. **Make the locked copy** for your cloud folder and prove that it opens (`docs/BACKUP.md`, steps 4 and 5):
+   ```bash
+   python -m live_genesis.cli backup-encrypted --to ~/cloud-backups
+   ```
+
+If you collected the chat apps by hand in the same month, import them first (`docs/MONTHLY-ROUND.md`, Part 3) and publish once, for everything.
+
+## Changing it
+
+- **The day or the time.** Way A: switch it off (below) and run the `schtasks /Create` line again with the new `/D` and `/ST`. Way B: `crontab -e` and change the line.
+- **The ceiling.** The default is `0.01`. To change it, put `AOT_MAX_USD=` and the amount in front of the program, inside the quotes. Way A: `... bash -lc 'AOT_MAX_USD=0.02 ~/live-genesis/scripts/monthly-ask.sh'"`. Way B: `0 9 3 * * AOT_MAX_USD=0.02 $HOME/live-genesis/scripts/monthly-ask.sh`.
+- **The folder for the safety copies.** The same way, with `AOT_BACKUP_DIR=` and a folder **outside the project** (the job refuses one inside it). The default is `~/answers-over-time-backups`. These copies are plain, not locked: keep that folder out of your cloud folder.
+- **The folder for the log and the monthly files.** `XDG_STATE_HOME=` and a folder; the job makes `answers-over-time` inside it. The default is `~/.local/state`.
+- **Which Python.** The job uses `.venv/bin/python` in the project folder when it is there, which is your normal setup. `AOT_PYTHON=` names another one.
+
+## Switching it off
+
+Way A, in Windows PowerShell:
+
+```
+schtasks /Delete /TN "Answers Over Time monthly ask"
+```
+
+It asks you to confirm; answer `Y`. Way B: `crontab -e`, delete the line, save. From then on nothing starts by itself, and you are back to asking by hand or on your word (`docs/MONTHLY-ROUND.md`, "The models").
+
+## If something goes wrong
+
+**The log says `Stopped:`.** Read that line; it names the step. Nothing was published, and the job will not try again by itself.
+
+**"the project has changed files that git has not saved yet"** or **"not on the branch 'main'".** Run `git status` in the project folder and send what it prints to whoever helps you with the code.
+
+**"the latest code could not be fetched".** No Internet at that moment, or the project folder has commits of its own. Try `git pull --ff-only` by hand and read what it says.
+
+**"the ask was refused or broke off".** The lines above it in the log give the reason in the command's own words: a setting, a charge to reconcile, a model that was already asked today.
+
+**"the ask ran but is not complete; some answers may be stored".** A model was skipped or the run stopped part-way. **Do not start it again.** Send the last forty lines of the log to whoever helps you with the code. Your safety copy from before the ask is in `~/answers-over-time-backups`.
+
+**Nothing in the log for this month.** The scheduler did not start the job: the PC was off or asleep, you were signed out, or (way B) WSL was closed. Run it by hand when everything above is true.
+
+**Anything else.** Stop, change nothing, and copy the message to whoever helps you with the code. Never paste your `.env` file or a passphrase with it.
+
+---
+
+*Checked on 5 December 2026 in a cloud session (Linux, bash 5, git 2.43), never on the owner's PC. `scripts/monthly-ask.sh` was run in a throwaway copy of the project with a stand-in for Python that only wrote down how it was called: the order (safety copy, plan, ask), the switch for model calls on for the ask alone, the ceiling, the second run in the same month ("Nothing to do"), and every refusal named above; the lines shown under "Seeing what happened" are the ones that run printed, with the folder and the day changed. `scripts/publish-month.sh` was run in the same throwaway copy, in a simulated terminal, against a scratch database with placeholder replies and a scratch folder standing in for GitHub: a wrong sentence (nothing approved), then the right one (the real export, approval and check, a commit of the two files in `published`, the push). The same checks run offline in `tests/test_scheduled_ask.py`.*
+
+*Not tested: Windows Task Scheduler and `wsl.exe` (the `schtasks` lines were never run), cron inside the owner's WSL, anything on the owner's PC, the real models, a real ask through the job, a real push to GitHub by `publish-month.sh`, and the merge it tries when a push is refused. The first month on the owner's PC is the first real check; watch it.*

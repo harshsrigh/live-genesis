@@ -333,6 +333,8 @@ python -m live_genesis.cli archive-chatbot-ask --dry-run
 python -m live_genesis.cli archive-chatbot-ask --max-usd 0.01
 ```
 
+Since 5 December 2026 your PC can start this monthly ask by itself, and a second program walks you through publishing: `docs/SCHEDULED-ASK.md` (`scripts/monthly-ask.sh`, `scripts/publish-month.sh`). You set it up and switch it on yourself; until you do, nothing starts on its own.
+
 The trending questions simply have one month fewer than the others. After any ask: steps 9a and 9b (the locked copy for your cloud folder, and the proof that it opens), then steps 11 to 17 (export with `--replace`, read every answer, approve, check, push).
 
 *Checked on 23 November 2026 against a scratch database with stand-in models: both `--dry-run` lines, the backup, and the build from `published/`. The two lines with `--max-usd` were not run: they call models.*
