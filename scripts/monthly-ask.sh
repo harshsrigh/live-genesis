@@ -5,7 +5,8 @@
 # switched on by the owner (docs/SCHEDULED-ASK.md). Owner's decision of 5 December 2026.
 #
 # In order: one run at a time, once per month; the project on `main`, unchanged, brought up to date;
-# a plain safety copy of the database; the free plan (--dry-run); then the ask, with a ceiling.
+# a plain safety copy of the database; the free plan (--dry-run); the local models brought up to date
+# (owner's decision of 7 December 2026); then the ask, with a ceiling.
 #
 # It stores answers. It never exports, approves or publishes anything: that is scripts/publish-month.sh,
 # which the owner runs by hand. It makes no encrypted backup either: gpg must ask a person for the
@@ -59,7 +60,24 @@ COPY="$BACKUPS/before-ask-$TODAY.db"
 [ ! -e "$COPY" ] || COPY="$BACKUPS/before-ask-$TODAY-$(date +%H%M%S).db"   # the backup command never overwrites
 "$PY" -m live_genesis.cli backup "$COPY" >>"$LOG" 2>&1 || fail "the safety copy of the database could not be made."
 
-"$PY" -m live_genesis.cli archive-chatbot-ask --dry-run >>"$LOG" 2>&1 || fail "the plan (--dry-run) was refused."
+PLAN="$STATE/last-plan.txt"
+"$PY" -m live_genesis.cli archive-chatbot-ask --dry-run >"$PLAN" 2>&1
+STATUS=$?
+cat "$PLAN" >>"$LOG"
+[ "$STATUS" -eq 0 ] || fail "the plan (--dry-run) was refused."
+
+# The owner's decision of 7 December 2026: the local models are brought up to date before each ask, so
+# that a changed answer can come from a maker's new version. The names are the plan's own (its lines
+# for local models). A model that could not be updated is noted, and the ask goes on with the file
+# that is there: an update is never a reason to skip the month.
+for model in $(sed -n 's/^  [^ ]* = [^: ]*:\([A-Za-z0-9._:\/-]*\), shown as .*, local (recorded as .*/\1/p' "$PLAN"); do
+    if timeout 1800 ollama pull "$model" >"$STATE/last-update.txt" 2>&1; then
+        echo "Model update: $model is at the maker's current version." >>"$LOG"
+    else
+        echo "Note: $model could not be updated; it is asked as it is on this PC. What the update said: $STATE/last-update.txt" >>"$LOG"
+    fi
+    ollama list 2>/dev/null | grep -F -- "$model" >>"$LOG"
+done
 
 # The command also ends without an error when a model was skipped or nothing was stored, so its own
 # report is read as well (counts and reasons only: it never holds the words of a reply).

@@ -19,8 +19,9 @@ In this order, and it stops at the first thing that goes wrong:
 2. Checks that the project folder is on `main` with no changed files, and fetches the latest code (`git pull --ff-only`).
 3. Makes a plain safety copy of the database (the same command as step 1 of `docs/MONTHLY-ROUND.md`), into `~/answers-over-time-backups`, under the name `before-ask-` and the date.
 4. Prints the plan into its log (`archive-chatbot-ask --dry-run`; free, calls nothing).
-5. Asks: every question, once, to each model, with a ceiling of $0.01 (`--max-usd 0.01`; the ceiling is a local estimate from token counts, not a limit at any provider). The switch for model calls is given to this one command only. It is not written into `.env` or anywhere else.
-6. Writes a small file that says "asked this month" and a few plain lines at the end of the log.
+5. Brings the local models up to date (your decision of 7 December 2026; see "Why the models are updated" below): for each local model the plan names, it asks the model program for the maker's current version (`ollama pull`). This is the one step that downloads something: nothing when the model is already current, otherwise the new model file (2 to 3.5 GB each for the four models of today). A model that cannot be updated (no Internet, the maker's server is down) is noted in the log and asked as it is on the PC; an update never stops the month.
+6. Asks: every question, once, to each model, with a ceiling of $0.01 (`--max-usd 0.01`; the ceiling is a local estimate from token counts, not a limit at any provider). The switch for model calls is given to this one command only. It is not written into `.env` or anywhere else.
+7. Writes a small file that says "asked this month" and a few plain lines at the end of the log.
 
 ## What it does not do
 
@@ -29,6 +30,14 @@ In this order, and it stops at the first thing that goes wrong:
 - **It does not ask the chat apps.** ChatGPT, Gemini and Grok are still asked by you, by hand (`docs/MONTHLY-ROUND.md`).
 - It does not try again by itself after a failure, and it never runs twice in one month.
 - It does not start the model program, wake the PC, or send you a message. You look at the log.
+
+## Why the models are updated
+
+The first two months showed it: in December, 77 of the 84 answers were word for word the answers of November. The four models are files on your PC. Until 7 December 2026 they were kept exactly as first downloaded, and every ask is sent with the randomness switched off, so the same file gave the same words. A chat app changes because its maker changes the model; a file that never changes cannot.
+
+So the job now fetches the maker's current version of each local model before it asks. The randomness stays off: when an answer changes, it is because the model file changed (or, for a few answers, small run-to-run differences), not because of a dice roll. Every answer's row in the data file carries the first twelve characters of the model file's fingerprint (`model_digest`), so a change can be traced to a new version.
+
+Expect long quiet stretches. Makers rarely re-release a small model under the same name; more often they publish a new name, which would be a new answerer and your decision to add. On 7 December 2026 all four models were already the makers' current versions.
 
 ---
 
@@ -139,7 +148,9 @@ Then make the locked copy for your cloud folder: docs/BACKUP.md, step 4.
 
 A run that failed ends with one line that starts with `Stopped:` and says what stopped it; the lines above it are what the commands themselves printed. The log holds plans, counts and reasons. It does not hold your settings file, a key or an address, and the report of the ask does not hold the words of an answer.
 
-In the same folder: `asked-2026-12` (one small file per month that was asked; this is how the job knows), `last-ask.txt` (the report of the latest ask) and `monthly-ask.lock`. None of them is in the project folder, so none can end up on GitHub.
+Before the ask, the log has one line per local model: `Model update: gemma3:4b is at the maker's current version.` (or `Note: ... could not be updated; it is asked as it is on this PC.`), followed by that model's line from the model program's own list, with the short fingerprint of the file. A fingerprint that differs from last month's means a new version was fetched.
+
+In the same folder: `asked-2026-12` (one small file per month that was asked; this is how the job knows), `last-plan.txt` and `last-ask.txt` (the plan and the report of the latest ask), `last-update.txt` (what the model program said about the last model it updated) and `monthly-ask.lock`. None of them is in the project folder, so none can end up on GitHub.
 
 ## Running it once by hand
 
@@ -226,5 +237,7 @@ Or ask whoever helps you with the code to send the approved folder as it is.
 *Checked on 5 December 2026 in a cloud session (Linux, bash 5, git 2.43), never on the owner's PC. `scripts/monthly-ask.sh` was run in a throwaway copy of the project with a stand-in for Python that only wrote down how it was called: the order (safety copy, plan, ask), the switch for model calls on for the ask alone, the ceiling, the second run in the same month ("Nothing to do"), and every refusal named above; the lines shown under "Seeing what happened" are the ones that run printed, with the folder and the day changed. `scripts/publish-month.sh` was run in the same throwaway copy, in a simulated terminal, against a scratch database with placeholder replies and a scratch folder standing in for GitHub: a wrong sentence (nothing approved), then the right one (the real export, approval and check, a commit of the two files in `published`, the push). The same checks run offline in `tests/test_scheduled_ask.py`.*
 
 *Checked on the owner's PC on 7 December 2026 (Windows 11, WSL `Ubuntu`, the real database, the four local models), with the owner typing every command that installed or started something. Way A: the `schtasks /Create` line (day 1, 10:00) printed `SUCCESS`; `schtasks /Query ... /V /FO LIST` showed the stored command and the settings described under way A; `schtasks /Run` started the job while WSL was stopped. The log showed, in order: the code already up to date, the safety copy in `~/answers-over-time-backups`, the plan (21 questions, 84 calls, worst-case estimate $0.000000), the ask (run 5, every model complete with 21 recorded, none refused or skipped), the four closing lines beginning with `Done:`, and the stamp `asked-2026-12`. Windows reported the task's result as 0. The log held no address and no key. `scripts/publish-month.sh`, run by the owner in the WSL window: steps 1 to 5 worked (the pull, the export, the answers printed, the typed sentence, the approval, the check); step 6 stopped at `git commit` because git had no author name on the PC (see "If something goes wrong"). The approved folder was then committed and pushed for the owner by the session on the PC, after the full suite; the build passed and the live site showed the December answers.*
+
+*Added on 7 December 2026, after that run: the update of the local models (step 5). Checked offline in `tests/test_scheduled_ask.py` with stand-ins for Python and for the model program: the order (plan, update of the plan's local models only, ask), and a failed update that is noted while the month is still asked. On the owner's PC, read-only: the names the job reads from the real plan are the four models, and the makers' registry served the versions already installed, so there was nothing to fetch. Not tested: the update step inside a real run of the job (the first is 1 January 2027), and a real download of a new version.*
 
 *Still not tested: a start by the schedule itself on the set day (the first is 1 January 2027), a missed start, a start on battery, `schtasks /Delete`, cron inside the owner's WSL (way B; its service is running there, no line is installed), a commit and push to GitHub by `publish-month.sh` itself, and the merge it tries when a push is refused.*

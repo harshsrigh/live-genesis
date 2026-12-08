@@ -26,6 +26,7 @@ echo "${LIVE_ALLOW_PAID_CALLS-unset} $*" >>"$STUB_RECORD"
 case " $* " in *" ${STUB_FAIL:-no such argument} "*) echo "stub: refused"; exit 3 ;; esac
 case "$*" in
   *" backup "*) : >"${@: -1}" ;;
+  *"--dry-run"*) printf '%s\n' "${STUB_PLAN_SAYS:-}" ;;
   *"--max-usd"*) echo "${STUB_ASK_SAYS:-Stored as run 4, collected 2026-12-05. Recorded in the operator audit log.}" ;;
   *"--export"*) mkdir -p published
     cat >published/archive.json <<'JSON'
@@ -139,6 +140,48 @@ def test_a_refused_plan_or_backup_stops_before_any_model_call(box):
     for step in ("--dry-run", "backup"):
         assert ask(box, STUB_FAIL=step).returncode != 0
     assert stamps(box) == [] and not any(line.startswith("YES") for line in calls(box))
+
+
+# The plan's lines for two local models and one priced model, as `render_ask_plan` writes them.
+PLAN = ('Model answerers (label = endpoint:model, shown as), in the order they are asked:\n'
+        '  phi4-mini = local:phi4-mini, shown as "Phi-4 mini (local)", local (recorded as $0 estimated), output limit 120 tokens\n'
+        '  gemma3-4b = local:gemma3:4b, shown as "Gemma 3 4B (local)", local (recorded as $0 estimated), output limit 120 tokens\n'
+        '  hosted = cloud:big-model, shown as "Big (local) Model", priced at its rates, output limit 120 tokens\n'
+        'Questions (1), each asked once of each model with its exact prompt:')
+
+
+def model_program(box, body):
+    """A stand-in for the local model program, first on PATH: it writes down how it was called."""
+    folder = box["tmp"] / "bin"
+    folder.mkdir()
+    program = folder / "ollama"
+    program.write_text('#!/usr/bin/env bash\necho "ollama $*" >>"$STUB_RECORD"\n' + body + "\n", encoding="utf-8")
+    program.chmod(0o755)
+    return {"PATH": f"{folder}{os.pathsep}{box['env']['PATH']}", "STUB_PLAN_SAYS": PLAN}
+
+
+def test_the_local_models_are_updated_after_the_plan_and_before_the_ask(box):
+    """Owner's decision of 7 Dec 2026. Only the plan's local models, by the plan's own names."""
+    assert 'f"  {a[\'label\']} = {a[\'endpoint\']}:{a[\'model\']}, shown as' in (
+        SCRIPTS.parent / "live_genesis" / "archive_chatbots.py").read_text(encoding="utf-8")   # the line the script reads
+    done = ask(box, **model_program(box, 'if [ "$1" = list ]; then echo "phi4-mini:latest abc 2.5 GB"; echo "gemma3:4b def 3.4 GB"; fi'))
+    assert done.returncode == 0, done.stdout + done.stderr
+    order = [line for line in calls(box) if "list" not in line]
+    assert order[1:] == ["unset -m live_genesis.cli archive-chatbot-ask --dry-run", "ollama pull phi4-mini",
+                         "ollama pull gemma3:4b", "YES -m live_genesis.cli archive-chatbot-ask --max-usd 0.01"]
+    log = (box["state"] / "monthly-ask.log").read_text(encoding="utf-8")
+    assert "Model update: gemma3:4b is at the maker's current version." in log and "gemma3:4b def 3.4 GB" in log
+    assert "big-model" not in "".join(line for line in calls(box) if line.startswith("ollama"))
+    assert len(stamps(box)) == 1
+
+
+def test_a_model_that_cannot_be_updated_is_noted_and_the_month_is_still_asked(box):
+    done = ask(box, **model_program(box, 'if [ "$1" = pull ]; then echo "no network"; exit 1; fi'))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert calls(box)[-1] == "YES -m live_genesis.cli archive-chatbot-ask --max-usd 0.01" and len(stamps(box)) == 1
+    log = (box["state"] / "monthly-ask.log").read_text(encoding="utf-8")
+    assert log.count("could not be updated; it is asked as it is on this PC.") == 2 and "no network" not in log
+    assert "no network" in (box["state"] / "last-update.txt").read_text(encoding="utf-8")
 
 
 def test_a_backup_folder_inside_the_project_is_refused(box):
