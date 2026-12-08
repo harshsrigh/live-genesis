@@ -150,38 +150,93 @@ PLAN = ('Model answerers (label = endpoint:model, shown as), in the order they a
         'Questions (1), each asked once of each model with its exact prompt:')
 
 
-def model_program(box, body):
+# What the stand-in model program lists: the plan's two local models and a look-alike of the first.
+HELD = ('if [ "$1" = list ]; then echo "NAME ID SIZE"; echo "phi4-mini:latest abc 2.5 GB"; '
+        'echo "phi4-mini-reasoning:latest zzz 3.2 GB"; echo "gemma3:4b def 3.4 GB"; fi\n')
+ASK = "YES -m live_genesis.cli archive-chatbot-ask --max-usd 0.01"
+
+
+def model_program(box, body, plan=PLAN):
     """A stand-in for the local model program, first on PATH: it writes down how it was called."""
     folder = box["tmp"] / "bin"
     folder.mkdir()
     program = folder / "ollama"
-    program.write_text('#!/usr/bin/env bash\necho "ollama $*" >>"$STUB_RECORD"\n' + body + "\n", encoding="utf-8")
+    program.write_text('#!/usr/bin/env bash\necho "ollama $*" >>"$STUB_RECORD"\n' + HELD + body + "\n", encoding="utf-8")
     program.chmod(0o755)
-    return {"PATH": f"{folder}{os.pathsep}{box['env']['PATH']}", "STUB_PLAN_SAYS": PLAN}
+    return {"PATH": f"{folder}{os.pathsep}{box['env']['PATH']}", "STUB_PLAN_SAYS": plan}
+
+
+def model_calls(box):
+    return [line for line in calls(box) if line.startswith("ollama") and line != "ollama list"]
+
+
+def log_of(box):
+    return (box["state"] / "monthly-ask.log").read_text(encoding="utf-8")
 
 
 def test_the_local_models_are_updated_after_the_plan_and_before_the_ask(box):
-    """Owner's decision of 7 Dec 2026. Only the plan's local models, by the plan's own names."""
+    """Owner's decision of 7 Dec 2026. Only the plan's local models, by the plan's own names; the version
+    in use is kept under a second name first."""
     assert 'f"  {a[\'label\']} = {a[\'endpoint\']}:{a[\'model\']}, shown as' in (
         SCRIPTS.parent / "live_genesis" / "archive_chatbots.py").read_text(encoding="utf-8")   # the line the script reads
-    done = ask(box, **model_program(box, 'if [ "$1" = list ]; then echo "phi4-mini:latest abc 2.5 GB"; echo "gemma3:4b def 3.4 GB"; fi'))
+    done = ask(box, **model_program(box, ""))
     assert done.returncode == 0, done.stdout + done.stderr
-    order = [line for line in calls(box) if "list" not in line]
-    assert order[1:] == ["unset -m live_genesis.cli archive-chatbot-ask --dry-run", "ollama pull phi4-mini",
-                         "ollama pull gemma3:4b", "YES -m live_genesis.cli archive-chatbot-ask --max-usd 0.01"]
-    log = (box["state"] / "monthly-ask.log").read_text(encoding="utf-8")
-    assert "Model update: gemma3:4b is at the maker's current version." in log and "gemma3:4b def 3.4 GB" in log
-    assert "big-model" not in "".join(line for line in calls(box) if line.startswith("ollama"))
+    order = [line for line in calls(box) if line != "ollama list"]
+    assert order[1:] == ["unset -m live_genesis.cli archive-chatbot-ask --dry-run",
+                         "ollama cp phi4-mini phi4-mini:previous", "ollama pull phi4-mini", "ollama show phi4-mini",
+                         "ollama cp gemma3:4b gemma3:4b-previous", "ollama pull gemma3:4b", "ollama show gemma3:4b", ASK]
+    log = log_of(box)
+    assert ("Model update: gemma3:4b is at the maker's current version. The version from before is kept as "
+            "gemma3:4b-previous.") in log and "gemma3:4b def 3.4 GB" in log
+    assert "phi4-mini:latest abc" in log and "phi4-mini-reasoning" not in log   # the model's own line, no look-alike
+    assert "big-model" not in "".join(model_calls(box))
     assert len(stamps(box)) == 1
 
 
 def test_a_model_that_cannot_be_updated_is_noted_and_the_month_is_still_asked(box):
-    done = ask(box, **model_program(box, 'if [ "$1" = pull ]; then echo "no network"; exit 1; fi'))
+    """One model fails, the next succeeds: the file the note names still holds what the failed update said."""
+    done = ask(box, **model_program(box, 'if [ "$1 $2" = "pull phi4-mini" ]; then echo "no network"; exit 1; fi\n'
+                                         'if [ "$1" = pull ]; then echo "fetched $2"; fi'))
     assert done.returncode == 0, done.stdout + done.stderr
-    assert calls(box)[-1] == "YES -m live_genesis.cli archive-chatbot-ask --max-usd 0.01" and len(stamps(box)) == 1
-    log = (box["state"] / "monthly-ask.log").read_text(encoding="utf-8")
-    assert log.count("could not be updated; it is asked as it is on this PC.") == 2 and "no network" not in log
-    assert "no network" in (box["state"] / "last-update.txt").read_text(encoding="utf-8")
+    assert calls(box)[-1] == ASK and len(stamps(box)) == 1
+    log = log_of(box)
+    assert "Note: phi4-mini could not be updated; it is asked as it is on this PC." in log and "no network" not in log
+    assert "Model update: gemma3:4b" in log
+    said = (box["state"] / "last-update.txt").read_text(encoding="utf-8")
+    assert said.index("== phi4-mini ==") < said.index("no network") < said.index("== gemma3:4b ==") < said.index("fetched gemma3:4b")
+
+
+def test_nothing_is_downloaded_for_a_model_the_program_does_not_hold_or_a_name_that_cannot_be_read(box):
+    """"local" in the plan means "on this PC", not "served by this program"."""
+    plan = PLAN.replace("local:gemma3:4b,", "local:mistral,").replace("local:phi4-mini,", "local:phi4-mini@sha256-abc,")
+    done = ask(box, **model_program(box, "", plan))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert model_calls(box) == [] and calls(box)[-1] == ASK
+    log = log_of(box)
+    assert "Note: mistral is not in this PC's model program; nothing is downloaded for it" in log
+    assert "a local model whose name this job cannot read; it is not updated" in log
+
+
+def test_a_new_version_that_cannot_be_read_is_replaced_by_the_one_from_before(box):
+    done = ask(box, **model_program(box, 'if [ "$1 $2" = "show gemma3:4b" ]; then echo "unsupported" >&2; exit 1; fi'))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert model_calls(box)[-4:] == ["ollama cp gemma3:4b gemma3:4b-previous", "ollama pull gemma3:4b",
+                                     "ollama show gemma3:4b", "ollama cp gemma3:4b-previous gemma3:4b"]
+    assert "the new version of gemma3:4b could not be read; the version from before was put back" in log_of(box)
+    assert "unsupported" in (box["state"] / "last-update.txt").read_text(encoding="utf-8")
+    assert calls(box)[-1] == ASK and len(stamps(box)) == 1
+
+
+def test_a_month_that_changes_during_the_updates_is_not_asked(box):
+    """The stamp names the month the run began in; the ask dates its run itself."""
+    env = model_program(box, 'if [ "$1" = pull ]; then : >"$STUB_RECORD.slow"; fi')
+    clock = box["tmp"] / "bin" / "date"
+    clock.write_text('#!/usr/bin/env bash\nif [ "$*" = "+%Y-%m" ] && [ -e "$STUB_RECORD.slow" ]; then echo 2999-01; exit; fi\n'
+                     f'exec {shutil.which("date")} "$@"\n', encoding="utf-8")
+    clock.chmod(0o755)
+    late = ask(box, **env)
+    assert late.returncode != 0 and late.stdout.startswith("Stopped: the month changed while the models were being updated.")
+    assert stamps(box) == [] and not any(line.startswith("YES") for line in calls(box))
 
 
 def test_a_backup_folder_inside_the_project_is_refused(box):

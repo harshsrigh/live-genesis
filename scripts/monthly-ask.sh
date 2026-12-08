@@ -70,14 +70,44 @@ cat "$PLAN" >>"$LOG"
 # that a changed answer can come from a maker's new version. The names are the plan's own (its lines
 # for local models). A model that could not be updated is noted, and the ask goes on with the file
 # that is there: an update is never a reason to skip the month.
-for model in $(sed -n 's/^  [^ ]* = [^: ]*:\([A-Za-z0-9._:\/-]*\), shown as .*, local (recorded as .*/\1/p' "$PLAN"); do
-    if timeout 1800 ollama pull "$model" >"$STATE/last-update.txt" 2>&1; then
-        echo "Model update: $model is at the maker's current version." >>"$LOG"
-    else
-        echo "Note: $model could not be updated; it is asked as it is on this PC. What the update said: $STATE/last-update.txt" >>"$LOG"
+#
+# Only a model this PC's model program already holds is updated ("local" in the plan means "on this
+# PC", not "served by this program"): nothing is downloaded under a name it does not list. Before an
+# update the version in use is kept under a second name (`<name>-previous` or `<name>:previous`; it
+# shares its files, so it costs disk space only when a new version arrives). A new version the program
+# cannot read is replaced by the kept one at once; one that reads but will not answer shows as gaps in
+# the ask, and docs/SCHEDULED-ASK.md says how the owner puts the kept one back by hand.
+UPDATE="$STATE/last-update.txt"
+: >"$UPDATE"
+held() { ollama list 2>/dev/null | awk -v m="$1" '$1 == m || $1 == m ":latest"'; }   # that model's own line, no look-alike
+while IFS= read -r line; do
+    model="$(printf '%s\n' "$line" | sed -n 's/^  [^ ]* = [^: ]*:\([A-Za-z0-9._:\/-]*\), shown as .*, local (recorded as .*/\1/p')"
+    if [ -z "$model" ]; then
+        echo "Note: the plan has a local model whose name this job cannot read; it is not updated and is asked as it is." >>"$LOG"
+        continue
     fi
-    ollama list 2>/dev/null | grep -F -- "$model" >>"$LOG"
-done
+    if [ -z "$(held "$model")" ]; then
+        echo "Note: $model is not in this PC's model program; nothing is downloaded for it and it is asked as it is." >>"$LOG"
+        continue
+    fi
+    case "${model##*/}" in *:*) keep="$model-previous" ;; *) keep="$model:previous" ;; esac
+    echo "== $model ==" >>"$UPDATE"
+    ollama cp "$model" "$keep" >>"$UPDATE" 2>&1 || keep=""
+    if ! timeout 1800 ollama pull "$model" >>"$UPDATE" 2>&1; then
+        echo "Note: $model could not be updated; it is asked as it is on this PC. What the update said: $UPDATE" >>"$LOG"
+    elif ollama show "$model" >/dev/null 2>>"$UPDATE"; then
+        echo "Model update: $model is at the maker's current version.${keep:+ The version from before is kept as $keep.}" >>"$LOG"
+    elif [ -n "$keep" ] && ollama cp "$keep" "$model" >>"$UPDATE" 2>&1; then
+        echo "Note: the new version of $model could not be read; the version from before was put back and is asked. What the update said: $UPDATE" >>"$LOG"
+    else
+        echo "Note: the new version of $model could not be read and the version from before could not be put back. What the update said: $UPDATE" >>"$LOG"
+    fi
+    held "$model" >>"$LOG"
+done < <(grep -F ', local (recorded as ' "$PLAN")
+
+# The updates can take long. The stamp is for the month this run began in, and the ask dates its run
+# itself: if the month changed meanwhile, nothing is asked and the next start asks the new month.
+[ "$(date +%Y-%m)" = "$MONTH" ] || fail "the month changed while the models were being updated. Nothing was asked; the next start asks the new month."
 
 # The command also ends without an error when a model was skipped or nothing was stored, so its own
 # report is read as well (counts and reasons only: it never holds the words of a reply).
