@@ -42,7 +42,7 @@ Status words: Open, In progress, Waiting, Blocked, Routine, Running, Done.
 | D16 | December: ask all twenty-one questions, back up, export, approve | Owner + PC session | Open | Only on the owner's word, each time. |
 | D17 | First month collected by hand from ChatGPT, Gemini and Grok | Owner | Open | The actual product. The ten main questions lock at the first import. |
 | D18 | Weekly trend ideas, Mondays | Scheduled task | Running | Ideas only; the owner picks. |
-| D22 | Switch on the monthly job on the PC so the models are asked without Claude | Owner + PC session | Open | Built 5 Dec 2026 (`docs/SCHEDULED-ASK.md`). Never run on the real PC yet. Publishing stays by hand: `scripts/publish-month.sh`. |
+| D22 | Switch on the monthly job on the PC so the models are asked without Claude | Owner + PC session | Done 7 Dec 2026 | Installed by the owner with Windows Task Scheduler: day 1 of every month at 10:00 (the PC's clock), defaults kept (safety copies in `~/answers-over-time-backups`, ceiling $0.01). First run started by the owner on 7 Dec 2026: run 5, 84 answers, published. Next start: 1 Jan 2027. Runs only while signed in, not on battery, no catch-up after a missed start. Publishing stays by hand: `scripts/publish-month.sh`; its last step needs a git author name on the PC, which is not set yet (`docs/SCHEDULED-ASK.md`). |
 
 ## 5. A cloud server (not started, on purpose)
 

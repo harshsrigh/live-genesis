@@ -72,7 +72,18 @@ schtasks /Create /TN "Answers Over Time monthly ask" /SC MONTHLY /D 3 /ST 09:00 
 
 You should see a line that starts with `SUCCESS`. `/D 3` is the day of the month, `/ST 09:00` the time on a 24-hour clock.
 
-*Not tested; check on the PC:* this line was written from Windows' documentation of `schtasks` and was never run. In particular nobody has checked on a real PC (a) that the quotation marks arrive in WSL as written, (b) what the task does when the PC is off or asleep at that time (a task made this way is not expected to wake the PC, and whether it catches up later is a setting in the Task Scheduler window that this line does not set), and (c) whether it runs while you are signed out (a task made this way normally runs only while you are signed in). After step 4 below you will know whether (a) works. If your project folder is not `~/live-genesis`, change that part of the line.
+*Seen on the owner's PC on 7 December 2026:* this line, with `Ubuntu`, `/D 1` and `/ST 10:00`, printed `SUCCESS: The scheduled task "Answers Over Time monthly ask" has successfully been created.` To look at what Windows stored:
+
+```
+schtasks /Query /TN "Answers Over Time monthly ask" /V /FO LIST
+```
+
+- **The quotation marks.** Windows stores the command with double quotes where the line has single ones: `wsl.exe -d Ubuntu -- bash -lc "~/live-genesis/scripts/monthly-ask.sh"`. That works: the first run started the program.
+- **Signed in only.** The task's logon mode is "Interactive only": it runs only while you are signed in to Windows.
+- **No catching up, no waking.** A task made this way does not wake the PC and has "run as soon as possible after a missed start" switched off. If the PC is off or asleep at the set time, that month is skipped until you start it by hand (step 4, or "Running it once by hand"). Read from the task's settings; a missed start itself has not been seen yet.
+- **Battery.** On a PC with a battery the task does not start on battery power and stops if the PC goes onto battery while it runs. Keep it plugged in on that day.
+
+All three can be changed in the Task Scheduler window (the task's "Conditions" and "Settings" tabs); the line above does not set them. If your project folder is not `~/live-genesis`, change that part of the line.
 
 #### Way B: cron inside WSL (the alternative)
 
@@ -103,7 +114,7 @@ Then look at the log (below). If the models were already asked this month by the
 ## What must be true when it fires
 
 - **The PC is on**, not asleep, and (way A) you are signed in to Windows.
-- **The local model program is running** and has the four models. If it is not, the ask stores nothing or only part, the job reports a failure, and you ask for help before starting it again.
+- **The local model program is running** and has the four models. On the owner's PC it is a service inside WSL that starts by itself whenever WSL starts, so nothing has to be started by hand (seen on 7 December 2026: WSL was stopped, the task started it, and all four models answered). If it is not, the ask stores nothing or only part, the job reports a failure, and you ask for help before starting it again.
 - **Nothing else has the database open for writing**: no import, no other ask, no Claude session working on it at that moment.
 - **The project folder is on `main` with no changed files.** A sheet or a reply text file you have not added to git does not count; an edited project file does. An export that was started and not approved counts too, so finish or undo last month's publishing first.
 - **Your settings are as they were for the last ask** (the `.env` file in the project folder: the database, the models). The job does not read, print or change that file itself; the commands it starts read it as always.
@@ -190,6 +201,22 @@ It asks you to confirm; answer `Y`. Way B: `crontab -e`, delete the line, save. 
 
 **"the ask ran but is not complete; some answers may be stored".** A model was skipped or the run stopped part-way. **Do not start it again.** Send the last forty lines of the log to whoever helps you with the code. Your safety copy from before the ask is in `~/answers-over-time-backups`.
 
+**`scripts/publish-month.sh` stops at step 6 with "Author identity unknown" and "git commit failed. Nothing was published."** Git on this PC has not been told your name, so it cannot make the commit. This happened on the owner's PC on 7 December 2026. Your export is approved and waiting (git calls it "staged"); nothing is lost and nothing is public. Tell git who you are, once (the name and address appear publicly on GitHub with every publication; GitHub offers a "noreply" address for this in its email settings):
+
+```bash
+git config --global user.name "Your Name"
+git config --global user.email "the address you chose"
+```
+
+Then take the waiting export back out of git's waiting list and run the program again; it exports again and you read and type your sentence again:
+
+```bash
+git restore --staged published
+scripts/publish-month.sh
+```
+
+Or ask whoever helps you with the code to send the approved folder as it is.
+
 **Nothing in the log for this month.** The scheduler did not start the job: the PC was off or asleep, you were signed out, or (way B) WSL was closed. Run it by hand when everything above is true.
 
 **Anything else.** Stop, change nothing, and copy the message to whoever helps you with the code. Never paste your `.env` file or a passphrase with it.
@@ -198,4 +225,6 @@ It asks you to confirm; answer `Y`. Way B: `crontab -e`, delete the line, save. 
 
 *Checked on 5 December 2026 in a cloud session (Linux, bash 5, git 2.43), never on the owner's PC. `scripts/monthly-ask.sh` was run in a throwaway copy of the project with a stand-in for Python that only wrote down how it was called: the order (safety copy, plan, ask), the switch for model calls on for the ask alone, the ceiling, the second run in the same month ("Nothing to do"), and every refusal named above; the lines shown under "Seeing what happened" are the ones that run printed, with the folder and the day changed. `scripts/publish-month.sh` was run in the same throwaway copy, in a simulated terminal, against a scratch database with placeholder replies and a scratch folder standing in for GitHub: a wrong sentence (nothing approved), then the right one (the real export, approval and check, a commit of the two files in `published`, the push). The same checks run offline in `tests/test_scheduled_ask.py`.*
 
-*Not tested: Windows Task Scheduler and `wsl.exe` (the `schtasks` lines were never run), cron inside the owner's WSL, anything on the owner's PC, the real models, a real ask through the job, a real push to GitHub by `publish-month.sh`, and the merge it tries when a push is refused. The first month on the owner's PC is the first real check; watch it.*
+*Checked on the owner's PC on 7 December 2026 (Windows 11, WSL `Ubuntu`, the real database, the four local models), with the owner typing every command that installed or started something. Way A: the `schtasks /Create` line (day 1, 10:00) printed `SUCCESS`; `schtasks /Query ... /V /FO LIST` showed the stored command and the settings described under way A; `schtasks /Run` started the job while WSL was stopped. The log showed, in order: the code already up to date, the safety copy in `~/answers-over-time-backups`, the plan (21 questions, 84 calls, worst-case estimate $0.000000), the ask (run 5, every model complete with 21 recorded, none refused or skipped), the four closing lines beginning with `Done:`, and the stamp `asked-2026-12`. Windows reported the task's result as 0. The log held no address and no key. `scripts/publish-month.sh`, run by the owner in the WSL window: steps 1 to 5 worked (the pull, the export, the answers printed, the typed sentence, the approval, the check); step 6 stopped at `git commit` because git had no author name on the PC (see "If something goes wrong"). The approved folder was then committed and pushed for the owner by the session on the PC, after the full suite; the build passed and the live site showed the December answers.*
+
+*Still not tested: a start by the schedule itself on the set day (the first is 1 January 2027), a missed start, a start on battery, `schtasks /Delete`, cron inside the owner's WSL (way B; its service is running there, no line is installed), a commit and push to GitHub by `publish-month.sh` itself, and the merge it tries when a push is refused.*
