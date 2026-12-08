@@ -2,12 +2,12 @@
  "schema": "live-genesis-published/5",
  "contents": "archive",
  "file": "archive.json",
- "exported_at": "2026-12-05T16:25:22+00:00",
+ "exported_at": "2026-12-08T04:41:55+00:00",
  "archive": {
   "file": "archive.json",
   "chatbots": {
-   "runs": 4,
-   "answers": 84,
+   "runs": 5,
+   "answers": 168,
    "apps": [
     "phi4-mini",
     "gemma3-4b",
@@ -23,8 +23,8 @@
     "qwen35-4b"
    ]
   },
-  "sha256": "ca3a2560aca8e028ec1b138302d1022d466edcf85db76e574be6389ec7f4aa16"
+  "sha256": "950e03817ab2c051adadec918594705de32d783b4fac2f5692c7cca0bbf62bf5"
  },
  "reviewed": true,
- "reviewed_at": "2026-12-05T16:25:34+00:00"
+ "reviewed_at": "2026-12-08T04:42:16+00:00"
 }
