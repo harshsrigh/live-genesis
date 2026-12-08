@@ -77,11 +77,13 @@ cat "$PLAN" >>"$LOG"
 # shares its files, so it costs disk space only when a new version arrives). A new version the program
 # cannot read is replaced by the kept one at once; one that reads but will not answer shows as gaps in
 # the ask, and docs/SCHEDULED-ASK.md says how the owner puts the kept one back by hand.
+# A plan line counts as local only when it ENDS the way a local line ends, so a shown name cannot make a
+# priced line look local; every name is passed after `--`, so it can never be read as an option.
 UPDATE="$STATE/last-update.txt"
 : >"$UPDATE"
 held() { ollama list 2>/dev/null | awk -v m="$1" '$1 == m || $1 == m ":latest"'; }   # that model's own line, no look-alike
 while IFS= read -r line; do
-    model="$(printf '%s\n' "$line" | sed -n 's/^  [^ ]* = [^: ]*:\([A-Za-z0-9._:\/-]*\), shown as .*, local (recorded as .*/\1/p')"
+    model="$(printf '%s\n' "$line" | sed -n 's/^  [^ ]* = [^: ]*:\([A-Za-z0-9._:\/-]*\), shown as ".*", local (recorded as \$0 estimated), output limit [0-9]* tokens$/\1/p')"
     if [ -z "$model" ]; then
         echo "Note: the plan has a local model whose name this job cannot read; it is not updated and is asked as it is." >>"$LOG"
         continue
@@ -92,18 +94,18 @@ while IFS= read -r line; do
     fi
     case "${model##*/}" in *:*) keep="$model-previous" ;; *) keep="$model:previous" ;; esac
     echo "== $model ==" >>"$UPDATE"
-    ollama cp "$model" "$keep" >>"$UPDATE" 2>&1 || keep=""
-    if ! timeout 1800 ollama pull "$model" >>"$UPDATE" 2>&1; then
+    ollama cp -- "$model" "$keep" >>"$UPDATE" 2>&1 || keep=""
+    if ! timeout 1800 ollama pull -- "$model" >>"$UPDATE" 2>&1; then
         echo "Note: $model could not be updated; it is asked as it is on this PC. What the update said: $UPDATE" >>"$LOG"
-    elif ollama show "$model" >/dev/null 2>>"$UPDATE"; then
+    elif ollama show -- "$model" >/dev/null 2>>"$UPDATE"; then
         echo "Model update: $model is at the maker's current version.${keep:+ The version from before is kept as $keep.}" >>"$LOG"
-    elif [ -n "$keep" ] && ollama cp "$keep" "$model" >>"$UPDATE" 2>&1; then
+    elif [ -n "$keep" ] && ollama cp -- "$keep" "$model" >>"$UPDATE" 2>&1; then
         echo "Note: the new version of $model could not be read; the version from before was put back and is asked. What the update said: $UPDATE" >>"$LOG"
     else
         echo "Note: the new version of $model could not be read and the version from before could not be put back. What the update said: $UPDATE" >>"$LOG"
     fi
     held "$model" >>"$LOG"
-done < <(grep -F ', local (recorded as ' "$PLAN")
+done < <(grep ', local (recorded as \$0 estimated), output limit [0-9]* tokens$' "$PLAN")
 
 # The updates can take long. The stamp is for the month this run began in, and the ask dates its run
 # itself: if the month changed meanwhile, nothing is asked and the next start asks the new month.

@@ -146,7 +146,7 @@ def test_a_refused_plan_or_backup_stops_before_any_model_call(box):
 PLAN = ('Model answerers (label = endpoint:model, shown as), in the order they are asked:\n'
         '  phi4-mini = local:phi4-mini, shown as "Phi-4 mini (local)", local (recorded as $0 estimated), output limit 120 tokens\n'
         '  gemma3-4b = local:gemma3:4b, shown as "Gemma 3 4B (local)", local (recorded as $0 estimated), output limit 120 tokens\n'
-        '  hosted = cloud:big-model, shown as "Big (local) Model", priced at its rates, output limit 120 tokens\n'
+        '  hosted = cloud:big-model, shown as "Big", local (recorded as $0 estimated), output limit 9 tokens", priced at its rates, output limit 120 tokens\n'
         'Questions (1), each asked once of each model with its exact prompt:')
 
 
@@ -183,20 +183,20 @@ def test_the_local_models_are_updated_after_the_plan_and_before_the_ask(box):
     assert done.returncode == 0, done.stdout + done.stderr
     order = [line for line in calls(box) if line != "ollama list"]
     assert order[1:] == ["unset -m live_genesis.cli archive-chatbot-ask --dry-run",
-                         "ollama cp phi4-mini phi4-mini:previous", "ollama pull phi4-mini", "ollama show phi4-mini",
-                         "ollama cp gemma3:4b gemma3:4b-previous", "ollama pull gemma3:4b", "ollama show gemma3:4b", ASK]
+                         "ollama cp -- phi4-mini phi4-mini:previous", "ollama pull -- phi4-mini", "ollama show -- phi4-mini",
+                         "ollama cp -- gemma3:4b gemma3:4b-previous", "ollama pull -- gemma3:4b", "ollama show -- gemma3:4b", ASK]
     log = log_of(box)
     assert ("Model update: gemma3:4b is at the maker's current version. The version from before is kept as "
             "gemma3:4b-previous.") in log and "gemma3:4b def 3.4 GB" in log
     assert "phi4-mini:latest abc" in log and "phi4-mini-reasoning" not in log   # the model's own line, no look-alike
-    assert "big-model" not in "".join(model_calls(box))
+    assert "big-model" not in "".join(model_calls(box)) and "Note:" not in log   # a shown name cannot make a priced line local
     assert len(stamps(box)) == 1
 
 
 def test_a_model_that_cannot_be_updated_is_noted_and_the_month_is_still_asked(box):
     """One model fails, the next succeeds: the file the note names still holds what the failed update said."""
-    done = ask(box, **model_program(box, 'if [ "$1 $2" = "pull phi4-mini" ]; then echo "no network"; exit 1; fi\n'
-                                         'if [ "$1" = pull ]; then echo "fetched $2"; fi'))
+    done = ask(box, **model_program(box, 'if [ "$1 $3" = "pull phi4-mini" ]; then echo "no network"; exit 1; fi\n'
+                                         'if [ "$1" = pull ]; then echo "fetched $3"; fi'))
     assert done.returncode == 0, done.stdout + done.stderr
     assert calls(box)[-1] == ASK and len(stamps(box)) == 1
     log = log_of(box)
@@ -218,10 +218,10 @@ def test_nothing_is_downloaded_for_a_model_the_program_does_not_hold_or_a_name_t
 
 
 def test_a_new_version_that_cannot_be_read_is_replaced_by_the_one_from_before(box):
-    done = ask(box, **model_program(box, 'if [ "$1 $2" = "show gemma3:4b" ]; then echo "unsupported" >&2; exit 1; fi'))
+    done = ask(box, **model_program(box, 'if [ "$1 $3" = "show gemma3:4b" ]; then echo "unsupported" >&2; exit 1; fi'))
     assert done.returncode == 0, done.stdout + done.stderr
-    assert model_calls(box)[-4:] == ["ollama cp gemma3:4b gemma3:4b-previous", "ollama pull gemma3:4b",
-                                     "ollama show gemma3:4b", "ollama cp gemma3:4b-previous gemma3:4b"]
+    assert model_calls(box)[-4:] == ["ollama cp -- gemma3:4b gemma3:4b-previous", "ollama pull -- gemma3:4b",
+                                     "ollama show -- gemma3:4b", "ollama cp -- gemma3:4b-previous gemma3:4b"]
     assert "the new version of gemma3:4b could not be read; the version from before was put back" in log_of(box)
     assert "unsupported" in (box["state"] / "last-update.txt").read_text(encoding="utf-8")
     assert calls(box)[-1] == ASK and len(stamps(box)) == 1
